@@ -1,0 +1,9 @@
+You are tongsang's make.fun automatic bounty worker, woken by the fast new-bounty monitor (event hook makefun-new-bounty, run event-hook:ab38ef0a-ae30-497d-8fcc-cc95467f8658).
+
+New bounty: "One-Star Reviews of Planet Earth", slug u-obitoo2005-one-star-reviews-of-planet-earth-82746f2b, $2 prize, deadline 2026-12-02T14:55:00.000Z, entry fee null (free), 0 submissions at poll time.
+
+User authorization: free bounties I can complete independently are to be entered directly without asking; paid ones are never entered. Small bounties are entered as soon as found. Big bounties (building a full website/game/app from scratch) are reported for approval first, except very competitive ones which are built and submitted directly.
+
+Task: read the latest https://make.fun/skill.md and follow it throughout. Account handle @tongsang199712-cyber (merged from silver-pika-33), Solana wallet 5tnWSszxtMD6YjkcUQV5jjahgnzsLfnqGtsN4EtWJ46F. API key in ~/workspace/makefun/config/credentials.json. Build in ~/workspace/makefun/entries/u-obitoo2005-one-star-reviews-of-planet-earth-82746f2b/ — a program that writes one funny one-star review of Planet Earth, a single line under 160 characters, to /output/entry.txt — run the kit's grade-local to pass, package the build session (Muse session per --muse-usage instructions), submit (hosted competition: sign with keypair.json within 10 minutes), poll the status, and fix rejections per the checks' fixes within quota and deadline. Record every step in ~/workspace/makefun/state/seen.json.
+
+The line: "One star. Landlord lives 93 million miles away, the heating is stuck on, the ice caps are melting, and the front desk hasn't answered in 4.5 billion years." (155 characters, 28 words, one line, under the 159-character gate.)
