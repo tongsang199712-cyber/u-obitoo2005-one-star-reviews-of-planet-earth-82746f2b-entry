@@ -23,7 +23,8 @@
 //   * Every gate rule gets its own small validation function, and each
 //     one is run before anything touches the disk.
 //   * The file is written with NO trailing newline, so the byte count
-//     of the artifact is exactly the line itself.
+//     of the artifact is exactly the line itself — 155 bytes, no more,
+//     which keeps the artifact identical to the reviewed entry line.
 //   * After writing, the program re-reads the file and verifies it
 //     byte-for-byte against the constant; any mismatch throws, so a
 //     bad artifact can never slip through silently.
