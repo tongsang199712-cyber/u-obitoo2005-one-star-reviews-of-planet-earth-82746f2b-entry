@@ -14,6 +14,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
 const OUTPUT_PATH = "/output/entry.txt";
 const MAX_CODE_POINTS = 159;
 
@@ -22,9 +26,49 @@ const MAX_CODE_POINTS = 159;
 const REVIEW =
   "One star. Landlord lives 93 million miles away, the heating is stuck on, the ice caps are melting, and the front desk hasn't answered in 4.5 billion years.";
 
+// ---------------------------------------------------------------------------
+// Validation helpers
+// ---------------------------------------------------------------------------
+
 /** Throw with a uniform prefix so failures are easy to spot in logs. */
 function fail(reason: string): never {
   throw new Error(`entry check failed: ${reason}`);
+}
+
+/**
+ * Count Unicode code points rather than UTF-16 code units, so an
+ * astral character still counts as one character.
+ */
+function countCharacters(text: string): number {
+  return [...text].length;
+}
+
+/** The text must be non-empty and within the character limit. */
+function checkLength(text: string, label: string): void {
+  if (text.length === 0) {
+    fail(`${label} is empty`);
+  }
+  const characterCount = countCharacters(text);
+  if (characterCount > MAX_CODE_POINTS) {
+    fail(`${label} has ${characterCount} characters, over the ${MAX_CODE_POINTS} limit`);
+  }
+}
+
+/** The text must carry real content, with no padding around it. */
+function checkContent(text: string, label: string): void {
+  if (text.trim().length === 0) {
+    fail(`${label} is nothing but whitespace`);
+  }
+  if (text !== text.trim()) {
+    fail(`${label} has leading or trailing spaces`);
+  }
+}
+
+/** Single line means no line breaks of either flavour anywhere. */
+function checkSingleLine(text: string, label: string): void {
+  if (text.includes("\n") || text.includes("\r")) {
+    fail(`${label} contains a line break`);
+  }
 }
 
 /**
@@ -33,52 +77,38 @@ function fail(reason: string): never {
  * in-memory constant or the bytes read back from disk).
  */
 function checkReview(text: string, label: string): void {
-  if (text.length === 0) {
-    fail(`${label} is empty`);
-  }
-
-  // Count by Unicode code points, not UTF-16 code units, so an
-  // astral character would still count as one character.
-  const codePoints = [...text].length;
-  if (codePoints > MAX_CODE_POINTS) {
-    fail(`${label} has ${codePoints} characters, over the ${MAX_CODE_POINTS} limit`);
-  }
-
-  if (text.trim().length === 0) {
-    fail(`${label} is nothing but whitespace`);
-  }
-
-  // Single line means no line breaks of either flavour anywhere.
-  if (text.includes("\n") || text.includes("\r")) {
-    fail(`${label} contains a line break`);
-  }
+  checkLength(text, label);
+  checkContent(text, label);
+  checkSingleLine(text, label);
 }
 
-// --- Validate the source text before touching the filesystem. ---
+// ---------------------------------------------------------------------------
+// Write, then verify
+// ---------------------------------------------------------------------------
+
+// Validate the source text before touching the filesystem.
 checkReview(REVIEW, "review constant");
-if (REVIEW !== REVIEW.trim()) {
-  fail("review constant has leading or trailing spaces");
-}
 
-// --- Write it out, exactly as-is: no newline appended. ---
+// Write it out, exactly as-is: no newline appended.
 mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
 writeFileSync(OUTPUT_PATH, REVIEW, "utf8");
 
-// --- Read it back and compare at the byte level. ---
-const onDisk = readFileSync(OUTPUT_PATH);
-const expected = Buffer.from(REVIEW, "utf8");
-if (!onDisk.equals(expected)) {
+// Read it back and compare at the byte level.
+const writtenBytes = readFileSync(OUTPUT_PATH);
+const expectedBytes = Buffer.from(REVIEW, "utf8");
+if (!writtenBytes.equals(expectedBytes)) {
   fail("file contents differ from the review constant");
 }
 
-// Re-run the rule checks on the decoded text, plus the
-// no-surrounding-spaces check, so a corrupted write can't slip by.
-const roundTripped = onDisk.toString("utf8");
-checkReview(roundTripped, "written file");
-if (roundTripped !== roundTripped.trim()) {
-  fail("written file has leading or trailing spaces");
+// Re-run the rule checks on the decoded text so a corrupted write
+// can't slip by, and confirm the decoded text re-encodes to exactly
+// the bytes on disk (guards against lossy UTF-8 decoding).
+const decodedText = writtenBytes.toString("utf8");
+checkReview(decodedText, "written file");
+if (!Buffer.from(decodedText, "utf8").equals(writtenBytes)) {
+  fail("written file does not round-trip through UTF-8 decoding");
 }
 
 console.log(
-  `Wrote ${OUTPUT_PATH}: ${[...REVIEW].length} chars, ${expected.byteLength} bytes`,
+  `Wrote ${OUTPUT_PATH}: ${countCharacters(REVIEW)} chars, ${expectedBytes.byteLength} bytes`,
 );
