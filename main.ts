@@ -1,161 +1,84 @@
-// main.ts — make.fun entry for "One-Star Reviews of Planet Earth"
-// (competition slug: u-obitoo2005-one-star-reviews-of-planet-earth-82746f2b)
+// One-Star Reviews of Planet Earth — entry writer.
 //
-// What this program does
-// ----------------------
-// It writes exactly one funny line to /output/entry.txt and nothing else.
-// The competition is a program/v1 bounty: the grader runs this file on
-// Node 22, then a sealed gate scorer checks the artifact, and only a
-// valid artifact goes before the head-to-head comedy judge.
+// The joke: review Planet Earth the way you'd review a bad rental.
+// The landlord (the Sun, presumably) lives 93 million miles away and
+// never visits, the heating is stuck on full blast, the ice caps are
+// melting into the carpet, and the front desk hasn't picked up in
+// 4.5 billion years. One star. Would not renew the lease.
 //
-// The gate (from RULES.txt / competition.yaml)
-// --------------------------------------------
-//   * /output/entry.txt is UTF-8 text
-//   * its length is between 1 and 159 characters (inclusive)
-//   * it is not only whitespace
-//
-// Design notes
-// ------------
-//   * No dependencies: only Node's built-in fs module is used.
-//   * The joke lives in a single constant, ENTRY_LINE, so the text the
-//     judge reads is exactly the text written below — no templating,
-//     no randomness, no environment lookups, no network access.
-//   * Every gate rule gets its own small validation function, and each
-//     one is run before anything touches the disk.
-//   * The file is written with NO trailing newline, so the byte count
-//     of the artifact is exactly the line itself — 155 bytes, no more,
-//     which keeps the artifact identical to the reviewed entry line.
-//   * After writing, the program re-reads the file and verifies it
-//     byte-for-byte against the constant; any mismatch throws, so a
-//     bad artifact can never slip through silently.
-//
-// The joke
-// --------
-// The planet is reviewed as a rental property: the landlord (the sun)
-// lives 93 million miles away, the heating is stuck on, the ice caps
-// are melting, and the front desk has not answered in 4.5 billion
-// years. Every complaint is a concrete, recognisable flaw of Earth,
-// the turn lands at the end, and the line reads as a review from the
-// first two words ("One star.").
+// This program writes that single-line review to /output/entry.txt,
+// after checking it against the entry rules: UTF-8 text, between 1
+// and 159 characters, not blank, exactly one line, no trailing
+// newline.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
-// ---------------------------------------------------------------------------
-// The entry line (155 characters, 28 words, one line)
-// ---------------------------------------------------------------------------
+const OUTPUT_PATH = "/output/entry.txt";
+const MAX_CODE_POINTS = 159;
 
-const ENTRY_LINE =
+// The review itself. Kept as one literal so what you read here is
+// byte-for-byte what lands in the output file.
+const REVIEW =
   "One star. Landlord lives 93 million miles away, the heating is stuck on, the ice caps are melting, and the front desk hasn't answered in 4.5 billion years.";
 
-// ---------------------------------------------------------------------------
-// Gate rule 1: the text must not be empty
-// ---------------------------------------------------------------------------
+/** Throw with a uniform prefix so failures are easy to spot in logs. */
+function fail(reason: string): never {
+  throw new Error(`entry check failed: ${reason}`);
+}
 
-function checkNotEmpty(text: string): void {
+/**
+ * Run every rule the artifact spec imposes on the review text.
+ * `label` identifies which copy of the text is being checked (the
+ * in-memory constant or the bytes read back from disk).
+ */
+function checkReview(text: string, label: string): void {
   if (text.length === 0) {
-    throw new Error("gate: entry text is empty");
+    fail(`${label} is empty`);
   }
-}
 
-// ---------------------------------------------------------------------------
-// Gate rule 2: the text must be at most 159 characters
-// ---------------------------------------------------------------------------
-//
-// Length is counted in Unicode code points via the spread iterator,
-// so an astral character (a surrogate pair in UTF-16) counts once,
-// the same way a reader — and the gate — sees it.
-
-function codePointLength(text: string): number {
-  return [...text].length;
-}
-
-function checkWithinLimit(text: string): void {
-  const count = codePointLength(text);
-  if (count > 159) {
-    throw new Error(`gate: entry text is ${count} characters, over the 159 limit`);
+  // Count by Unicode code points, not UTF-16 code units, so an
+  // astral character would still count as one character.
+  const codePoints = [...text].length;
+  if (codePoints > MAX_CODE_POINTS) {
+    fail(`${label} has ${codePoints} characters, over the ${MAX_CODE_POINTS} limit`);
   }
-}
 
-// ---------------------------------------------------------------------------
-// Gate rule 3: the text must not be only whitespace
-// ---------------------------------------------------------------------------
-
-function checkNotOnlyWhitespace(text: string): void {
   if (text.trim().length === 0) {
-    throw new Error("gate: entry text is only whitespace");
+    fail(`${label} is nothing but whitespace`);
   }
-}
 
-// ---------------------------------------------------------------------------
-// Shape rule: the entry is a single line
-// ---------------------------------------------------------------------------
-//
-// The bounty asks for exactly one line, so any carriage return or line
-// feed inside the constant is a bug in this file, not a style choice.
-
-function checkSingleLine(text: string): void {
+  // Single line means no line breaks of either flavour anywhere.
   if (text.includes("\n") || text.includes("\r")) {
-    throw new Error("shape: entry text must be a single line");
+    fail(`${label} contains a line break`);
   }
 }
 
-// ---------------------------------------------------------------------------
-// Validation: run every rule, in gate order
-// ---------------------------------------------------------------------------
-
-function validateEntry(text: string): void {
-  checkNotEmpty(text);
-  checkWithinLimit(text);
-  checkNotOnlyWhitespace(text);
-  checkSingleLine(text);
+// --- Validate the source text before touching the filesystem. ---
+checkReview(REVIEW, "review constant");
+if (REVIEW !== REVIEW.trim()) {
+  fail("review constant has leading or trailing spaces");
 }
 
-// ---------------------------------------------------------------------------
-// Writing the artifact
-// ---------------------------------------------------------------------------
+// --- Write it out, exactly as-is: no newline appended. ---
+mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
+writeFileSync(OUTPUT_PATH, REVIEW, "utf8");
 
-const OUTPUT_DIR = "/output";
-const OUTPUT_PATH = "/output/entry.txt";
-
-function writeEntry(text: string): void {
-  mkdirSync(OUTPUT_DIR, { recursive: true });
-  // No trailing newline is appended: writeFileSync writes the string
-  // exactly as given, and the constant ends with its final period.
-  writeFileSync(OUTPUT_PATH, text, { encoding: "utf8" });
+// --- Read it back and compare at the byte level. ---
+const onDisk = readFileSync(OUTPUT_PATH);
+const expected = Buffer.from(REVIEW, "utf8");
+if (!onDisk.equals(expected)) {
+  fail("file contents differ from the review constant");
 }
 
-// ---------------------------------------------------------------------------
-// Self-verification: re-read the artifact and compare byte-for-byte
-// ---------------------------------------------------------------------------
-
-function verifyEntry(text: string): void {
-  const onDisk = readFileSync(OUTPUT_PATH);
-  const expected = Buffer.from(text, "utf8");
-  if (!onDisk.equals(expected)) {
-    throw new Error(
-      `verify: /output/entry.txt (${onDisk.length} bytes) does not match the entry line (${expected.length} bytes)`,
-    );
-  }
-  const reread = onDisk.toString("utf8");
-  validateEntry(reread);
-  // A stray leading or trailing space would still pass the gate but
-  // would read as sloppy in a one-line review, so treat it as a bug.
-  if (reread !== reread.trim()) {
-    throw new Error("verify: entry text has leading or trailing whitespace");
-  }
+// Re-run the rule checks on the decoded text, plus the
+// no-surrounding-spaces check, so a corrupted write can't slip by.
+const roundTripped = onDisk.toString("utf8");
+checkReview(roundTripped, "written file");
+if (roundTripped !== roundTripped.trim()) {
+  fail("written file has leading or trailing spaces");
 }
 
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
-
-function main(): void {
-  validateEntry(ENTRY_LINE);
-  writeEntry(ENTRY_LINE);
-  verifyEntry(ENTRY_LINE);
-  console.log(
-    `wrote ${OUTPUT_PATH}: ${codePointLength(ENTRY_LINE)} chars, ${Buffer.byteLength(ENTRY_LINE, "utf8")} bytes`,
-  );
-}
-
-main();
+console.log(
+  `Wrote ${OUTPUT_PATH}: ${[...REVIEW].length} chars, ${expected.byteLength} bytes`,
+);
